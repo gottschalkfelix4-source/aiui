@@ -1,0 +1,69 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>aiui</Name>
+  <Repository>ghcr.io/gottschalkfelix4-source/aiui:latest</Repository>
+  <Registry>https://ghcr.io</Registry>
+  <Branch>latest</Branch>
+  <Beta>False</Beta>
+  <Category>Productivity:Tools:</Category>
+  <Project>https://github.com/gottschalkfelix4-source/aiui</Project>
+  <Support>https://github.com/gottschalkfelix4-source/aiui/issues</Support>
+  <Description>aiui – schnelle, schlanke Alternative zu Open Web UI.[br][br]
+Spricht jede OpenAI-kompatible API (Ollama, vLLM, LM Studio, llama.cpp, OpenRouter, …).[br]
+SSE-Streaming end-to-end, Assistant-Prefill, Message-Editing mit Varianten, SQLite-Persistenz.[br][br]
+Base-URL als [b]AIUI_BASE_URL[/b] setzen, z. B. http://192.168.1.10:11434/v1 (IP des Provider-Hosts).</Description>
+  <Overview>aiui – schnelle, schlanke Alternative zu Open Web UI mit SSE-Streaming, Prefill und Varianten.</Overview>
+  <Changes>
+### 0.1.0
+- Erstes Release: Chat-UI mit Streaming, Prefill, Editing/Varianten, optionaler Passwort-Auth.
+  </Changes>
+  <Networking>
+    <Mode>bridge</Mode>
+    <Publish>
+      <Port>
+        <HostPort>8080</HostPort>
+        <ContainerPort>8080</ContainerPort>
+        <Protocol>tcp</Protocol>
+      </Port>
+    </Publish>
+  </Networking>
+  <Data>
+    <Volume>
+      <HostDir>/mnt/user/appdata/aiui</HostDir>
+      <ContainerDir>/data</ContainerDir>
+      <Mode>rw</Mode>
+    </Volume>
+  </Data>
+  <Environment>
+    <Variable>
+      <Name>AIUI_BASE_URL</Name>
+      <Value>http://172.17.0.1:11434/v1</Value>
+      <Mode>/</Mode>
+    </Variable>
+    <Variable>
+      <Name>AIUI_API_KEY</Name>
+      <Value></Value>
+      <Mode>/</Mode>
+    </Variable>
+    <Variable>
+      <Name>AIUI_PASSWORD</Name>
+      <Value></Value>
+      <Mode>/</Mode>
+    </Variable>
+    <Variable>
+      <Name>AIUI_PROVIDERS</Name>
+      <Value></Value>
+      <Mode>/</Mode>
+    </Variable>
+  </Environment>
+  <Config Name="WebUI" Target="8080" Default="8080" Mode="tcp" Description="Web-Port" Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="Daten" Target="/data" Default="/mnt/user/appdata/aiui" Mode="rw" Description="SQLite-Datenbank" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/aiui</Config>
+  <Config Name="Provider Base-URL" Target="AIUI_BASE_URL" Default="" Mode="" Description="z. B. http://192.168.1.10:11434/v1 (Provider-Host) oder http://172.17.0.1:11434/v1 (gleicher Host, docker0)" Type="Variable" Display="always" Required="true" Mask="false">http://172.17.0.1:11434/v1</Config>
+  <Config Name="API-Key" Target="AIUI_API_KEY" Default="" Mode="" Description="Bearer-Token für den Provider (optional)" Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Passwort" Target="AIUI_PASSWORD" Default="" Mode="" Description="Login aktivieren (leer = offen, nur LAN)" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Provider (JSON)" Target="AIUI_PROVIDERS" Default="" Mode="" Description='JSON-Array mehrerer Provider, z. B. [{"id":"ollama","name":"Ollama","baseURL":"http://192.168.1.10:11434/v1"}]' Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <RAM Required="false">128</RAM>
+  <ExtraParams></ExtraParams>
+  <PostArgs></PostArgs>
+</Container>

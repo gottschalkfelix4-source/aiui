@@ -1,0 +1,36 @@
+@import "highlight.js/styles/github-dark.css";
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-zinc-950 text-zinc-100 antialiased;
+}
+
+/* Scrollbars dezent */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: theme(colors.zinc.700) transparent;
+}
+
+/* Cursor, solange gestreamt wird */
+.stream-cursor::after {
+  content: "▍";
+  @apply animate-pulse text-emerald-400;
+}
+
+/* Markdown-Blöcke enger an Theme anpassen */
+.prose pre {
+  @apply bg-zinc-900 border border-zinc-800;
+}
+.prose :not(pre) > code {
+  @apply bg-zinc-800 text-zinc-100 before:content-none after:content-none;
+}
+.prose a {
+  @apply text-emerald-400;
+}

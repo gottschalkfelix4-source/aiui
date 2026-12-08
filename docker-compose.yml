@@ -1,0 +1,21 @@
+services:
+  aiui:
+    build: .
+    image: ghcr.io/gottschalkfelix4-source/aiui:latest
+    ports:
+      - "8080:8080"
+    volumes:
+      - aiui-data:/data
+    environment:
+      # Provider: entweder einzelne Base-URL ...
+      # Default zeigt auf den Docker-Host-Gateway (172.17.0.1); für einen
+      # Provider im LAN die Host-LAN-IP setzen, z. B. http://192.168.1.10:11434/v1
+      - AIUI_BASE_URL=${AIUI_BASE_URL:-http://172.17.0.1:11434/v1}
+      - AIUI_API_KEY=${AIUI_API_KEY:-}
+      # ... oder mehrere Provider als JSON (hat Vorrang):
+      # - AIUI_PROVIDERS=[{"id":"ollama","name":"Ollama","baseURL":"http://host.docker.internal:11434/v1"}]
+      - AIUI_PASSWORD=${AIUI_PASSWORD:-}
+    restart: unless-stopped
+
+volumes:
+  aiui-data:

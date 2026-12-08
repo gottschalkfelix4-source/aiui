@@ -1,0 +1,24 @@
+# Go
+/bin/
+/aiui
+
+# Toolchain (lokal, nicht im Repo)
+/.toolchain/
+
+# Frontend
+web/node_modules/
+web/dist/
+web/.vite/
+internal/server/webdist/*
+!internal/server/webdist/.gitkeep
+
+# Daten
+/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Sonstiges
+.DS_Store
+*.log
+.pnpm-store/
