@@ -73,15 +73,26 @@ Images werden bei Push auf `main` automatisch nach GHCR gebaut:
 
 ## Unraid
 
-1. Template manuell anlegen oder das Image direkt nutzen.
-2. In Unraid: **Docker → Add Container**:
+**Einzeiler** (per SSH oder WebTerminal auf Unraid) — legt das Template in Unraids Template-Ordner:
+
+```bash
+wget -O /boot/config/plugins/dockerMan/templates-user/aiui.xml https://raw.githubusercontent.com/gottschalkfelix4-source/aiui/main/unraid-template.xml
+```
+
+Danach: **Docker → Add Container** → Template „aiui" wählen → **AIUI_BASE_URL** auf die
+Provider-IP setzen (z. B. `http://192.168.1.10:11434/v1`) → Apply.
+
+Ohne SSH: Die obige URL in die Suche von **Community Applications** einfügen — Unraid bietet dann
+an, das Template zu laden.
+
+Manuell statt Template:
+
+1. **Docker → Add Container**:
    - Repository: `ghcr.io/gottschalkfelix4-source/aiui:latest`
    - Port: `8080`
    - Pfad: `/mnt/user/appdata/aiui` → Container-Pfad `/data`
-   - Variable: `AIUI_BASE_URL` = `http://192.168.x.x:11434/v1` (IP des Ollama-Hosts)
+   - Variable: `AIUI_BASE_URL` = `http://192.168.1.10:11434/v1` (IP des Ollama-Hosts)
    - optional `AIUI_PASSWORD`
-3. Alternativ `unraid-template.xml` aus diesem Repo in Unraid importieren
-   (Docker-Tab → *Add Container* → unten *Add from URL/local*).
 
 Hinweis: Läuft der Provider auf dem Unraid-Host selbst, ist er aus dem Container meist über
 die LAN-IP des Hosts (`http://192.168.1.x:11434/v1`) oder `http://172.17.0.1:11434/v1` (docker0) erreichbar.
