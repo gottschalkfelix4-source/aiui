@@ -40,7 +40,7 @@ Lokal testen: `AIUI_BASE_URL=http://127.0.0.1:11434/v1 ./bin/aiui` (oder einen M
 ## Hinweise
 - `web/dist/` und `internal/server/webdist/` sind Build-Artefakte (gitignoret); `webdist/.gitkeep` muss erhalten bleiben, sonst scheitert `go:embed`.
 - Der Go-Test-Mock und der E2E-Mock-Provider streamen fake-Tokens; E2E braucht eine laufende Instanz auf `:8090` und einen Provider-Mock auf `:8099` (überschreibbar via `AIUI_E2E_BASE`/`AIUI_E2E_LOG`).
-- Auth ist optional (`AIUI_PASSWORD`); ohne Passwort ist die Instanz offen – nur fürs LAN/Docker-Netz nutzen.
+- Auth: User liegen in SQLite (Admin-Panel über das Benutzermenü der Seitenleiste); `AIUI_PASSWORD` bootstrappt beim ersten Start den Admin `admin`, solange keine User existieren. Keine User und kein Passwort → offene Instanz (nur fürs LAN/Docker-Netz).
 - Externe Abhängigkeiten zur Laufzeit: keine — ein Binary, eine SQLite-Datei unter `AIUI_DATA_DIR`.
 
 <!-- agentforge:start -->

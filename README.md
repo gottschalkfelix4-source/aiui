@@ -10,12 +10,21 @@ Schlankes, selbst gehostetes Chat-UI — eine schnelle Alternative zu Open Web U
 - **Eine kleine Go-Binary** bettet das ganze Frontend ein → ein Prozess, ein Container, ~50 MB RAM idle.
 - **Assistant-Prefill** — Prefill-Suffix wird als letzter `assistant`-Turn an die API gereicht (ChatML-kompatibel), die gespeicherte Antwort enthält Präfix + Fortsetzung.
 - **Editing & Varianten** — Nachrichten editieren, neu generieren, Varianten wechseln (alles ohne Roundtrip-Verzögerung, alte Versionen bleiben erhalten).
+- **Wissensbasen (RAG)** — Textdateien in Wissensbasen hochladen und einbetten lassen; pro Chat als Kontext zuschaltbar (die Top-3-Treffer gehen als System-Kontext in die Antwort ein).
+- **Gedächtnis** — Fakten über den Nutzer pflegen, die jeder Antwort als System-Kontext beigegeben werden.
+- **Websuche (SearxNG)** — optionale SearxNG-Anbindung, pro Chat zuschaltbar; Treffer werden mit Quellenangabe in den Kontext injiziert.
+- **Sprache** — Vorlesen von Antworten und Diktat im Eingabefeld über die Audio-Endpunkte des Providers (`/v1/audio/speech`, `/v1/audio/transcriptions`).
 
-Nicht-Ziel (bewusst vertagt): RAG, Web-Suche, Datei-Uploads, Multi-User.
+Die Funktions-Orientierung ist Open Web UI — Parität ohne deren Store-Erweiterungen:
+Chat-Verwaltung mit Pinning, Archiv und Volltextsuche, Prompt-Bibliothek, temporäre Chats,
+Markdown-Export, Selbst-Registrierung, Gruppen mit Modell-Freischalten, eigene und umbenannte
+Modelleinträge sowie ein vollständiges Admin-Panel.
 
 ## Provider
 
-aiui spricht **eine** API: OpenAI-kompatible `/v1/chat/completions` + `/v1/models`. Damit funktionieren
+aiui spricht **eine** API: OpenAI-kompatible `/v1/chat/completions`, `/v1/models`,
+`/v1/embeddings` (für Wissensbasen) und optional `/v1/audio/speech` +
+`/v1/audio/transcriptions` (für Vorlesen und Diktat). Damit funktionieren
 Ollama, vLLM, LM Studio, llama.cpp, OpenRouter, Groq, Together, … — alles mit einer Base-URL anbindbar.
 
 ## Schnellstart (lokal)
@@ -42,7 +51,7 @@ AIUI_BASE_URL=http://localhost:11434/v1 ./bin/aiui
 | `AIUI_BASE_URL` | – | Base-URL des einzelnen Providers, z. B. `http://localhost:11434/v1` |
 | `AIUI_API_KEY` | – | API-Key zum Provider (Bearer Token) |
 | `AIUI_PROVIDERS` | – | JSON-Array mehrerer Provider (siehe unten); hat Vorrang vor `AIUI_BASE_URL` |
-| `AIUI_PASSWORD` | – (offen) | Passwort aktivieren; ohne Setzen ist die Instanz offen (nur LAN!) |
+| `AIUI_PASSWORD` | – (offen) | Bootstrap-Passwort: legt beim ersten Start den Admin `admin` an, solange noch keine User existieren; ohne Setzen und ohne User ist die Instanz offen (nur LAN!) |
 
 Mehrere Provider:
 
@@ -52,6 +61,23 @@ AIUI_PROVIDERS='[
   {"id":"openrouter","name":"OpenRouter","baseURL":"https://openrouter.ai/api/v1","apiKey":"sk-or-..."}
 ]'
 ```
+
+## Authentifizierung & Admin-Panel
+
+aiui verwaltet Benutzer selbst in SQLite — ohne externen Identity-Provider:
+
+- **Offener Modus:** existiert kein User und ist `AIUI_PASSWORD` nicht gesetzt, gibt es keinen Login
+  (nur fürs LAN/Docker-Netz nutzen).
+- **Bootstrap:** ist `AIUI_PASSWORD` gesetzt und existiert noch kein User, wird beim ersten Start
+  der Admin `admin` angelegt.
+- **Sessions:** 30-Tage-Cookie (`aiui_session`, HttpOnly, SameSite=Lax); Passwörter liegen als
+  PBKDF2-HMAC-SHA256-Hashes in der Datenbank.
+- **Admin-Panel** (Benutzermenü unten links → „Admin-Panel“): Benutzer anlegen/bearbeiten/löschen
+  mit Rollen, Gruppen mit Mitglieder- und Modell-Freischalten (Platzhalter mit `*` am Ende),
+  OpenAI-kompatible Anbieter verbinden und testen, eigene bzw. umbenannte Modelleinträge
+  pflegen, Instanz-Name, Standard-Theme, Selbst-Registrierung, Embedding-Modell, SearxNG-URL
+  sowie Sprach- und Transkriptionsmodelle setzen. Der letzte Admin kann sich weder selbst
+  löschen noch die Rolle entziehen.
 
 ## Docker
 
@@ -110,7 +136,7 @@ cd web && pnpm e2e   # Playwright-E2E (braucht laufende Instanz + Mock-Provider)
 ```
 
 Der E2E-Test erwartet eine aiui-Instanz auf `:8090` und einen Mock-Provider auf `:8099`
-(siehe `web/e2e/test.mjs`, überschreibbar via `AIUI_E2E_BASE`/`AIUI_E2E_LOG`).
+(`node web/e2e/mock-provider.mjs`, überschreibbar via `AIUI_E2E_BASE`/`AIUI_E2E_LOG`).
 
 ## Architektur
 
@@ -124,6 +150,7 @@ Browser (React-SPA) ⇄ Go-Server ⇄ OpenAI-kompatible API
 - `internal/server` — HTTP-Router, SSE-Completions, Auth, statisches Frontend (`go:embed`)
 - `internal/provider` — OpenAI-kompatibler Client (Modelliste + Streaming)
 - `internal/store` — SQLite-Persistenz; Nachrichten bilden einen Baum (`parent_id`),
-  pro Chat existiert genau ein aktiver Pfad, Geschwister = Varianten
+  pro Chat existiert genau ein aktiver Pfad, Geschwister = Varianten; dazu User, Sessions,
+  Anbieter, Einstellungen, Wissensbasen, Gedächtnis, Gruppen und eigene Modelle
 - `internal/config` — Env-Konfiguration
 - `web/` — React 19 + Vite + Tailwind (marked/DOMPurify/highlight.js), wird per `make build` eingebettet

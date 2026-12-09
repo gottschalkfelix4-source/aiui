@@ -22,3 +22,4 @@ internal/server/webdist/*
 .DS_Store
 *.log
 .pnpm-store/
+.qwen/

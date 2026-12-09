@@ -30,11 +30,11 @@ page.on("pageerror", (e) => {
 try {
   console.log("1) Seite laden");
   await page.goto(BASE);
-  await page.waitForSelector("text=Neuer Chat");
+  await page.waitForSelector("aside >> text=Neuer Chat");
   assert(await page.locator("text=aiui").first().isVisible(), "UI gerendert");
 
   console.log("2) Chat anlegen und Nachricht senden");
-  await page.click("text=+ Neuer Chat");
+  await page.click("aside button:has-text('Neuer Chat')");
   await page.waitForSelector("[data-composer]");
   await page.fill("[data-composer]", "Hallo KI");
   await page.press("[data-composer]", "Enter");
@@ -99,10 +99,43 @@ try {
   const userText = await page.locator("[data-messages] [data-role='user']").first().innerText();
   assert(userText.includes("Hallo bearbeitet"), "editierte Nachricht im aktiven Zweig");
 
-  console.log("7) Chat-Löschung");
-  const sidebarItem = page.locator("aside >> text=Hallo KI").first();
+  console.log("7) Chat anpinnen und wieder lösen");
+  await page.click('button[title="Chat-Aktionen"]');
+  await page.click("text=Anpinnen");
+  await page.waitForSelector("aside >> text=Angepinnt");
+  assert(true, "Angepinnt-Sektion in der Seitenleiste");
+  const pinnedRow = page.locator("aside .group", { hasText: "Hallo KI" });
+  await pinnedRow.hover();
+  await pinnedRow.locator("button[title='Chat-Menü']").click();
+  await pinnedRow.locator("text=Lospinnen").click();
+  await page.waitForSelector("aside >> text=Angepinnt", { state: "detached" });
+  assert(true, "Chat wieder gelöst");
+
+  console.log("8) Suche und Archiv");
+  await page.fill('aside input[placeholder="Chats durchsuchen"]', "Hallo bearbeitet");
+  await page.waitForTimeout(500);
+  assert(
+    await page.locator("aside").getByText("Hallo KI", { exact: true }).first().isVisible(),
+    "Volltextsuche findet den Chat über den Inhalt",
+  );
+  await page.fill('aside input[placeholder="Chats durchsuchen"]', "");
+  await page.waitForTimeout(400);
+  await page.click('button[title="Chat-Aktionen"]');
+  await page.click("text=Archivieren");
+  await page.waitForSelector("aside >> text=Archiv");
+  assert(true, "Archiv-Sektion sichtbar");
+  const archivedRow = page.locator("aside .group", { hasText: "Hallo KI" });
+  await archivedRow.hover();
+  await archivedRow.locator("button[title='Chat-Menü']").click();
+  await archivedRow.locator("text=Wiederherstellen").click();
+  await page.waitForSelector("aside >> text=Archiv", { state: "detached" });
+  assert(true, "Chat wiederhergestellt");
+
+  console.log("9) Chat-Löschung");
+  const sidebarItem = page.locator("aside .group", { hasText: "Hallo KI" });
   await sidebarItem.hover();
-  await page.locator("aside button[title='Löschen']").first().click();
+  await sidebarItem.locator("button[title='Chat-Menü']").click();
+  await sidebarItem.locator("text=Löschen").click();
   await page.waitForTimeout(300);
 
   await page.screenshot({ path: "/tmp/aiui-e2e.png", fullPage: false });
