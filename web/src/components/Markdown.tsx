@@ -34,7 +34,35 @@ export const Markdown = memo(function Markdown({ content }: { content: string })
       hljs.highlightElement(code);
       code.dataset.hljsDone = "1";
     });
+    // Code-Blöcke wie bei Open WebUI: Kopfzeile mit Sprache + Kopieren
+    el.querySelectorAll<HTMLElement>("pre").forEach((pre) => {
+      const code = pre.querySelector("code");
+      const lang =
+        Array.from(code?.classList ?? [])
+          .find((c) => c.startsWith("language-"))
+          ?.slice("language-".length) ?? "";
+      const wrap = document.createElement("div");
+      wrap.className =
+        "code-block overflow-hidden rounded-xl border border-line bg-[var(--tw-prose-pre-bg)]";
+      const header = document.createElement("div");
+      header.className =
+        "flex items-center justify-between border-b border-line bg-raised px-3 py-1.5 text-[11px] text-soft";
+      const label = document.createElement("span");
+      label.textContent = lang || "Code";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "rounded px-1.5 py-0.5 transition-colors hover:bg-surface hover:text-ink";
+      btn.textContent = "Kopieren";
+      btn.addEventListener("click", () => {
+        navigator.clipboard.writeText(code?.textContent ?? "").catch(() => {});
+        btn.textContent = "Kopiert";
+        setTimeout(() => (btn.textContent = "Kopieren"), 1200);
+      });
+      header.append(label, btn);
+      pre.replaceWith(wrap);
+      wrap.append(header, pre);
+    });
   }, [content]);
 
-  return <div ref={ref} className="prose prose-invert max-w-none [&_pre]:bg-zinc-900 [&_pre]:border [&_pre]:border-zinc-800" />;
+  return <div ref={ref} className="prose max-w-none" />;
 });
