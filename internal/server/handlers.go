@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -25,27 +26,65 @@ func decodeJSON(r *http.Request, v any) error {
 
 // ------------------------------------------------------------- providers
 
+type customModelEntry struct {
+	ModelID string `json:"modelId"`
+	Name    string `json:"name"`
+}
+
 type providerInfo struct {
-	ID      string   `json:"id"`
-	Name    string   `json:"name"`
-	Models  []string `json:"models"`
-	Error   string   `json:"error,omitempty"`
-	HasAuth bool     `json:"hasKey"`
+	ID      string             `json:"id"`
+	Name    string             `json:"name"`
+	Models  []string           `json:"models"`
+	Custom  []customModelEntry `json:"custom,omitempty"`
+	Error   string             `json:"error,omitempty"`
+	HasAuth bool               `json:"hasKey"`
 }
 
 func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
-	out := make([]providerInfo, 0, len(s.cfg.Providers))
-	for _, p := range s.cfg.Providers {
+	rows, err := s.st.ListProviders()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	customs, err := s.st.ListCustomModels()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	byProvider := map[string][]store.CustomModel{}
+	for _, cm := range customs {
+		byProvider[cm.ProviderID] = append(byProvider[cm.ProviderID], cm)
+	}
+	out := make([]providerInfo, 0, len(rows))
+	for _, p := range rows {
 		info := providerInfo{ID: p.ID, Name: p.Name, HasAuth: p.APIKey != ""}
 		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
-		client := provider.NewClient(p)
-		models, err := client.ListModels(ctx)
+		models, err := provider.NewClient(s.providerConfig(&p)).ListModels(ctx)
 		cancel()
 		if err != nil {
 			info.Error = err.Error()
 			info.Models = []string{}
 		} else {
-			info.Models = models
+			// Eigene Modelle (Admin-gepflegt) erscheinen mit ihrem Anzeigenamen
+			// und überschreiben gleiche IDs aus der Provider-Liste (wie bei
+			// Open WebUI); auch für sie gelten die Gruppen-Freischalten.
+			covered := map[string]bool{}
+			for _, cm := range byProvider[p.ID] {
+				if !s.modelAllowedFor(r, cm.ModelID) {
+					continue
+				}
+				covered[cm.ModelID] = true
+				info.Custom = append(info.Custom, customModelEntry{ModelID: cm.ModelID, Name: cm.Name})
+			}
+			rest := make([]string, 0, len(models))
+			for _, m := range models {
+				if !covered[m] {
+					rest = append(rest, m)
+				}
+			}
+			// Normale Nutzer sehen nur ihre freigeschalteten Modelle
+			// (Gruppen-Berechtigungen wie bei Open WebUI).
+			info.Models = s.filterModels(r, rest)
 		}
 		out = append(out, info)
 	}
@@ -56,6 +95,25 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListChats(w http.ResponseWriter, _ *http.Request) {
 	chats, err := s.st.ListChats()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if chats == nil {
+		chats = []store.Chat{}
+	}
+	writeJSON(w, http.StatusOK, chats)
+}
+
+// handleSearchChats liefert Chats, deren Titel oder aktiver Inhalt den
+// Suchtext enthalten (Sidebar-Suche, wie bei Open WebUI).
+func (s *Server) handleSearchChats(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q == "" {
+		writeJSON(w, http.StatusOK, []store.Chat{})
+		return
+	}
+	chats, err := s.st.SearchChats(q)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -127,16 +185,35 @@ func (s *Server) handleGetChat(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUpdateChat(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var req struct {
-		Title        *string `json:"title"`
-		SystemPrompt *string `json:"systemPrompt"`
-		ProviderID   *string `json:"providerId"`
-		Model        *string `json:"model"`
+		Title        *string   `json:"title"`
+		SystemPrompt *string   `json:"systemPrompt"`
+		ProviderID   *string   `json:"providerId"`
+		Model        *string   `json:"model"`
+		Temperature  *float64  `json:"temperature"`
+		TopP         *float64  `json:"topP"`
+		MaxTokens    *int      `json:"maxTokens"`
+		Pinned       *bool     `json:"pinned"`
+		Archived     *bool     `json:"archived"`
+		KnowledgeIDs *[]string `json:"knowledgeIds"`
+		WebSearch    *bool     `json:"webSearch"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ungültige Anfrage"})
 		return
 	}
-	c, err := s.st.UpdateChat(id, req.Title, req.SystemPrompt, req.ProviderID, req.Model)
+	c, err := s.st.UpdateChat(id, store.ChatPatch{
+		Title:        req.Title,
+		SystemPrompt: req.SystemPrompt,
+		ProviderID:   req.ProviderID,
+		Model:        req.Model,
+		Temperature:  req.Temperature,
+		TopP:         req.TopP,
+		MaxTokens:    req.MaxTokens,
+		Pinned:       req.Pinned,
+		Archived:     req.Archived,
+		KnowledgeIDs: req.KnowledgeIDs,
+		WebSearch:    req.WebSearch,
+	})
 	if err != nil {
 		writeErr(w, err)
 		return

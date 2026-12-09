@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -17,13 +18,35 @@ import (
 var ErrNotFound = errors.New("nicht gefunden")
 
 type Chat struct {
-	ID           string `json:"id"`
-	Title        string `json:"title"`
-	SystemPrompt string `json:"systemPrompt"`
-	ProviderID   string `json:"providerId"`
-	Model        string `json:"model"`
-	CreatedAt    int64  `json:"createdAt"`
-	UpdatedAt    int64  `json:"updatedAt"`
+	ID           string   `json:"id"`
+	Title        string   `json:"title"`
+	SystemPrompt string   `json:"systemPrompt"`
+	ProviderID   string   `json:"providerId"`
+	Model        string   `json:"model"`
+	Temperature  float64  `json:"temperature"`
+	TopP         float64  `json:"topP"`
+	MaxTokens    int      `json:"maxTokens"`
+	Pinned       bool     `json:"pinned"`
+	Archived     bool     `json:"archived"`
+	KnowledgeIDs []string `json:"knowledgeIds"`
+	WebSearch    bool     `json:"webSearch"`
+	CreatedAt    int64    `json:"createdAt"`
+	UpdatedAt    int64    `json:"updatedAt"`
+}
+
+// ChatPatch beschreibt die zu ändernden Felder eines Chats (nil = unverändert).
+type ChatPatch struct {
+	Title        *string
+	SystemPrompt *string
+	ProviderID   *string
+	Model        *string
+	Temperature  *float64
+	TopP         *float64
+	MaxTokens    *int
+	Pinned       *bool
+	Archived     *bool
+	KnowledgeIDs *[]string
+	WebSearch    *bool
 }
 
 type Message struct {
@@ -71,6 +94,10 @@ func Open(dir string) (*Store, error) {
 			system_prompt TEXT NOT NULL DEFAULT '',
 			provider_id   TEXT NOT NULL DEFAULT '',
 			model         TEXT NOT NULL DEFAULT '',
+			temperature   REAL NOT NULL DEFAULT 0,
+			top_p         REAL NOT NULL DEFAULT 0,
+			max_tokens    INTEGER NOT NULL DEFAULT 0,
+			pinned        INTEGER NOT NULL DEFAULT 0,
 			created_at    INTEGER NOT NULL,
 			updated_at    INTEGER NOT NULL
 		)`,
@@ -87,12 +114,147 @@ func Open(dir string) (*Store, error) {
 		)`,
 		"CREATE INDEX IF NOT EXISTS idx_messages_chat ON messages(chat_id)",
 		"CREATE INDEX IF NOT EXISTS idx_messages_parent ON messages(parent_id)",
+		`CREATE TABLE IF NOT EXISTS users (
+			id            TEXT PRIMARY KEY,
+			name          TEXT NOT NULL,
+			email         TEXT NOT NULL DEFAULT '',
+			password_hash TEXT NOT NULL,
+			role          TEXT NOT NULL DEFAULT 'user',
+			created_at    INTEGER NOT NULL,
+			last_active_at INTEGER NOT NULL DEFAULT 0
+		)`,
+		`CREATE TABLE IF NOT EXISTS sessions (
+			token      TEXT PRIMARY KEY,
+			user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			expires_at INTEGER NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS settings (
+			key   TEXT PRIMARY KEY,
+			value TEXT NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS providers (
+			id         TEXT PRIMARY KEY,
+			name       TEXT NOT NULL,
+			base_url   TEXT NOT NULL,
+			api_key    TEXT NOT NULL DEFAULT '',
+			created_at INTEGER NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS prompts (
+			id          TEXT PRIMARY KEY,
+			user_id     TEXT NOT NULL DEFAULT '',
+			title       TEXT NOT NULL,
+			description TEXT NOT NULL DEFAULT '',
+			content     TEXT NOT NULL DEFAULT '',
+			created_at  INTEGER NOT NULL,
+			updated_at  INTEGER NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS knowledge (
+			id         TEXT PRIMARY KEY,
+			name       TEXT NOT NULL,
+			created_at INTEGER NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS knowledge_files (
+			id         TEXT PRIMARY KEY,
+			kb_id      TEXT NOT NULL REFERENCES knowledge(id) ON DELETE CASCADE,
+			name       TEXT NOT NULL,
+			content    TEXT NOT NULL,
+			created_at INTEGER NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS knowledge_chunks (
+			id         TEXT PRIMARY KEY,
+			kb_id      TEXT NOT NULL,
+			file_id    TEXT NOT NULL,
+			content    TEXT NOT NULL,
+			embedding  BLOB NOT NULL
+		)`,
+		"CREATE INDEX IF NOT EXISTS idx_chunks_kb ON knowledge_chunks(kb_id)",
+		"CREATE INDEX IF NOT EXISTS idx_files_kb ON knowledge_files(kb_id)",
+		`CREATE TABLE IF NOT EXISTS memories (
+			id         TEXT PRIMARY KEY,
+			user_id    TEXT NOT NULL DEFAULT 'local',
+			content    TEXT NOT NULL,
+			created_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL
+		)`,
+		"CREATE INDEX IF NOT EXISTS idx_memories_user ON memories(user_id)",
+		`CREATE TABLE IF NOT EXISTS groups (
+			id         TEXT PRIMARY KEY,
+			name       TEXT NOT NULL,
+			created_at INTEGER NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS group_members (
+			group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+			user_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			PRIMARY KEY (group_id, user_id)
+		)`,
+		`CREATE TABLE IF NOT EXISTS group_models (
+			group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+			pattern  TEXT NOT NULL,
+			PRIMARY KEY (group_id, pattern)
+		)`,
+		`CREATE TABLE IF NOT EXISTS custom_models (
+			id          TEXT PRIMARY KEY,
+			provider_id TEXT NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+			model_id    TEXT NOT NULL,
+			name        TEXT NOT NULL,
+			created_at  INTEGER NOT NULL
+		)`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
 			return nil, fmt.Errorf("schema: %w (Schreibrechte auf %s prüfen?)", err, path.Join(dir, "aiui.db"))
 		}
 	}
+	if err := migrateChatColumns(db); err != nil {
+		return nil, err
+	}
 	return &Store{db: db}, nil
+}
+
+var chatMigrations = []struct {
+	column string
+	ddl    string
+}{
+	{"temperature", `ALTER TABLE chats ADD COLUMN temperature REAL NOT NULL DEFAULT 0`},
+	{"top_p", `ALTER TABLE chats ADD COLUMN top_p REAL NOT NULL DEFAULT 0`},
+	{"max_tokens", `ALTER TABLE chats ADD COLUMN max_tokens INTEGER NOT NULL DEFAULT 0`},
+	{"pinned", `ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`},
+	{"archived", `ALTER TABLE chats ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`},
+	{"knowledge_ids", `ALTER TABLE chats ADD COLUMN knowledge_ids TEXT NOT NULL DEFAULT ''`},
+	{"web_search", `ALTER TABLE chats ADD COLUMN web_search INTEGER NOT NULL DEFAULT 0`},
+}
+
+// migrateChatColumns ergänzt Spalten, die nach dem ersten Release dazugekommen
+// sind; CREATE TABLE IF NOT EXISTS verändert bestehende Tabellen nicht.
+func migrateChatColumns(db *sql.DB) error {
+	rows, err := db.Query(`PRAGMA table_info(chats)`)
+	if err != nil {
+		return err
+	}
+	have := map[string]bool{}
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, ctype string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		have[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, m := range chatMigrations {
+		if have[m.column] {
+			continue
+		}
+		if _, err := db.Exec(m.ddl); err != nil {
+			return fmt.Errorf("migration %s: %w", m.column, err)
+		}
+	}
+	return nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -131,58 +293,146 @@ func (s *Store) CreateChat(title, systemPrompt, providerID, model string) (*Chat
 	return c, nil
 }
 
-func (s *Store) ListChats() ([]Chat, error) {
-	rows, err := s.db.Query(
-		`SELECT id, title, system_prompt, provider_id, model, created_at, updated_at
-		 FROM chats ORDER BY updated_at DESC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
+const chatSelect = `SELECT id, title, system_prompt, provider_id, model,
+	temperature, top_p, max_tokens, pinned, archived, knowledge_ids, web_search, created_at, updated_at`
+
+// scanChats liest Chat-Zeilen (chatSelect-Spaltenreihenfolge) ein.
+func scanChats(rows *sql.Rows) ([]Chat, error) {
 	var out []Chat
 	for rows.Next() {
 		var c Chat
-		if err := rows.Scan(&c.ID, &c.Title, &c.SystemPrompt, &c.ProviderID, &c.Model, &c.CreatedAt, &c.UpdatedAt); err != nil {
+		var pinned, archived, webSearch int
+		var kbIDs string
+		if err := rows.Scan(&c.ID, &c.Title, &c.SystemPrompt, &c.ProviderID, &c.Model, &c.Temperature, &c.TopP, &c.MaxTokens, &pinned, &archived, &kbIDs, &webSearch, &c.CreatedAt, &c.UpdatedAt); err != nil {
 			return nil, err
 		}
+		c.Pinned = pinned == 1
+		c.Archived = archived == 1
+		c.WebSearch = webSearch == 1
+		c.KnowledgeIDs = decodeIDs(kbIDs)
 		out = append(out, c)
 	}
 	return out, rows.Err()
 }
 
+func decodeIDs(s string) []string {
+	if s == "" {
+		return nil
+	}
+	var ids []string
+	if err := json.Unmarshal([]byte(s), &ids); err != nil {
+		return nil
+	}
+	return ids
+}
+
+func encodeIDs(ids []string) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(ids)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+func (s *Store) ListChats() ([]Chat, error) {
+	rows, err := s.db.Query(chatSelect + ` FROM chats ORDER BY updated_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanChats(rows)
+}
+
+// SearchChats findet Chats über Titel und Inhalt der aktiven Nachrichtenkette
+// (LIKE-Suche, wie die Chat-Suche von Open WebUI).
+func (s *Store) SearchChats(query string) ([]Chat, error) {
+	like := "%" + query + "%"
+	rows, err := s.db.Query(
+		`SELECT c.id, c.title, c.system_prompt, c.provider_id, c.model,
+		        c.temperature, c.top_p, c.max_tokens, c.pinned, c.archived, c.knowledge_ids, c.web_search, c.created_at, c.updated_at
+		 FROM chats c
+		 LEFT JOIN messages m ON m.chat_id = c.id AND m.is_active = 1
+		 WHERE c.title LIKE ? OR m.content LIKE ?
+		 ORDER BY c.updated_at DESC`,
+		like, like)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanChats(rows)
+}
+
 func (s *Store) GetChat(id string) (*Chat, error) {
 	var c Chat
-	err := s.db.QueryRow(
-		`SELECT id, title, system_prompt, provider_id, model, created_at, updated_at
-		 FROM chats WHERE id = ?`, id).
-		Scan(&c.ID, &c.Title, &c.SystemPrompt, &c.ProviderID, &c.Model, &c.CreatedAt, &c.UpdatedAt)
+	var pinned, archived, webSearch int
+	var kbIDs string
+	err := s.db.QueryRow(chatSelect+` FROM chats WHERE id = ?`, id).
+		Scan(&c.ID, &c.Title, &c.SystemPrompt, &c.ProviderID, &c.Model, &c.Temperature, &c.TopP, &c.MaxTokens, &pinned, &archived, &kbIDs, &webSearch, &c.CreatedAt, &c.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
+	c.Pinned = pinned == 1
+	c.Archived = archived == 1
+	c.WebSearch = webSearch == 1
+	c.KnowledgeIDs = decodeIDs(kbIDs)
 	return &c, err
 }
 
-func (s *Store) UpdateChat(id string, title, systemPrompt, providerID, model *string) (*Chat, error) {
+func (s *Store) UpdateChat(id string, p ChatPatch) (*Chat, error) {
 	c, err := s.GetChat(id)
 	if err != nil {
 		return nil, err
 	}
-	if title != nil && *title != "" {
-		c.Title = *title
+	if p.Title != nil && *p.Title != "" {
+		c.Title = *p.Title
 	}
-	if systemPrompt != nil {
-		c.SystemPrompt = *systemPrompt
+	if p.SystemPrompt != nil {
+		c.SystemPrompt = *p.SystemPrompt
 	}
-	if providerID != nil {
-		c.ProviderID = *providerID
+	if p.ProviderID != nil {
+		c.ProviderID = *p.ProviderID
 	}
-	if model != nil {
-		c.Model = *model
+	if p.Model != nil {
+		c.Model = *p.Model
+	}
+	if p.Temperature != nil {
+		c.Temperature = *p.Temperature
+	}
+	if p.TopP != nil {
+		c.TopP = *p.TopP
+	}
+	if p.MaxTokens != nil {
+		c.MaxTokens = *p.MaxTokens
+	}
+	if p.Pinned != nil {
+		c.Pinned = *p.Pinned
+	}
+	if p.Archived != nil {
+		c.Archived = *p.Archived
+	}
+	if p.KnowledgeIDs != nil {
+		c.KnowledgeIDs = *p.KnowledgeIDs
+	}
+	if p.WebSearch != nil {
+		c.WebSearch = *p.WebSearch
 	}
 	c.UpdatedAt = now()
+	v, av, wv := 0, 0, 0
+	if c.Pinned {
+		v = 1
+	}
+	if c.Archived {
+		av = 1
+	}
+	if c.WebSearch {
+		wv = 1
+	}
 	_, err = s.db.Exec(
-		`UPDATE chats SET title=?, system_prompt=?, provider_id=?, model=?, updated_at=? WHERE id=?`,
-		c.Title, c.SystemPrompt, c.ProviderID, c.Model, c.UpdatedAt, id)
+		`UPDATE chats SET title=?, system_prompt=?, provider_id=?, model=?, temperature=?, top_p=?, max_tokens=?, pinned=?, archived=?, knowledge_ids=?, web_search=?, updated_at=? WHERE id=?`,
+		c.Title, c.SystemPrompt, c.ProviderID, c.Model, c.Temperature, c.TopP, c.MaxTokens, v, av, encodeIDs(c.KnowledgeIDs), wv, c.UpdatedAt, id)
 	if err != nil {
 		return nil, err
 	}

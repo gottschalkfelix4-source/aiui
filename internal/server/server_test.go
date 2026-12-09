@@ -38,6 +38,37 @@ func (m *mockProvider) handler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"data":[{"id":"test-model"},{"id":"other-model"}]}`)
 	})
+	mux.HandleFunc("/v1/embeddings", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Model string   `json:"model"`
+			Input []string `json:"input"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		// Deterministische Beutel-Wörter-Vektoren: ähnliche Texte teilen
+		// Ranen und werden über die Cosine-Ähnlichkeit gefunden.
+		const dim = 64
+		out := make([]map[string]any, 0, len(req.Input))
+		for i, text := range req.Input {
+			vec := make([]float64, dim)
+			for _, rune := range text {
+				vec[int(rune)%dim] += 1
+			}
+			out = append(out, map[string]any{"object": "embedding", "index": i, "embedding": vec})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": out})
+	})
+	mux.HandleFunc("/v1/audio/speech", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "audio/wav")
+		fmt.Fprint(w, "RIFFMockAudioWav")
+	})
+	mux.HandleFunc("/v1/audio/transcriptions", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"text":"Mock-Transkript"}`)
+	})
 	mux.HandleFunc("/v1/chat/completions", func(w http.ResponseWriter, r *http.Request) {
 		var req capturedRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
