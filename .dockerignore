@@ -1,0 +1,17 @@
+# Build-Artefakte und lokale Dateien aus dem Build-Kontext fernhalten
+.git/
+.qwen/
+bin/
+data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+.toolchain/
+
+# Frontend: wird im Container frisch installiert (Host-node_modules würde pnpm-Symlinks zerlegen)
+web/node_modules/
+web/dist/
+web/.vite/
+internal/server/webdist/*
+!internal/server/webdist/.gitkeep
