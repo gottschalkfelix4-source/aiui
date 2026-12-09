@@ -33,6 +33,8 @@ export function Composer({
   const [showPrefill, setShowPrefill] = useState(false);
   const [modelMenu, setModelMenu] = useState(false);
   const [modelQuery, setModelQuery] = useState("");
+  // Auf schmalen Screens ist der lange Hinweis-Placeholder sonst mehrzeilig.
+  const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 767px)").matches);
   const [recording, setRecording] = useState(false);
   const recRef = useRef<MediaRecorder | null>(null);
   const recChunksRef = useRef<Blob[]>([]);
@@ -44,6 +46,13 @@ export function Composer({
     el.style.height = "auto";
     el.style.height = Math.min(el.scrollHeight, 300) + "px";
   }, [value]);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const onChange = (e: MediaQueryListEvent) => setNarrow(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   const send = () => {
     const text = value.trim();
@@ -228,7 +237,8 @@ export function Composer({
               }
             }}
             rows={1}
-            placeholder="Nachricht (Enter = senden, Shift+Enter = Zeilenumbruch)"
+            title="Enter = senden, Shift+Enter = Zeilenumbruch"
+            placeholder={narrow ? "Nachricht…" : "Nachricht (Enter = senden, Shift+Enter = Zeilenumbruch)"}
             className="max-h-[300px] flex-1 resize-none bg-transparent px-1 py-1.5 text-[15px] outline-none placeholder:text-faint"
             data-composer
           />

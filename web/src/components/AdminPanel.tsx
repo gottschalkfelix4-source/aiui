@@ -1113,7 +1113,7 @@ function InfoSection() {
   }, []);
 
   const rows: { label: string; value: string }[] = [
-    { label: "Version", value: "0.1.0" },
+    { label: "Version", value: "0.2.0" },
     { label: "Server", value: health === null ? "…" : health ? "erreichbar" : "nicht erreichbar" },
     { label: "Schnittstelle", value: "OpenAI-kompatibel (/v1/chat/completions)" },
     { label: "Daten", value: "SQLite unter AIUI_DATA_DIR" },
