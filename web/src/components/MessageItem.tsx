@@ -12,6 +12,9 @@ interface Props {
   onVariant: (msg: Message, dir: -1 | 1) => void;
   onSpeak?: (m: Message) => void;
   speaking?: boolean;
+  // Einstieg-Animation; false für die Nachricht, die direkt aus dem
+  // Stream entsteht (sonst flackert sie beim Übergabe vom Platzhalter).
+  enter?: boolean;
 }
 
 function ActionButton({
@@ -34,7 +37,7 @@ function ActionButton({
   );
 }
 
-export function MessageItem({ message: m, variantCount, onEdit, onRegenerate, onVariant, onSpeak, speaking }: Props) {
+export function MessageItem({ message: m, variantCount, onEdit, onRegenerate, onVariant, onSpeak, speaking, enter = true }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(m.content);
   const [copied, setCopied] = useState(false);
@@ -78,7 +81,7 @@ export function MessageItem({ message: m, variantCount, onEdit, onRegenerate, on
   // ---------------------------------------------------------- User-Nachricht
   if (m.role === "user") {
     return (
-      <div className="group flex justify-end gap-3 py-3" data-role="user" data-message-id={m.id}>
+      <div className={`group flex justify-end gap-3 py-3 ${enter ? "msg-enter" : ""}`} data-role="user" data-message-id={m.id}>
         <div className="flex max-w-[75%] flex-col items-end">
           {editing ? (
             <div className="w-full space-y-2">
@@ -142,7 +145,7 @@ export function MessageItem({ message: m, variantCount, onEdit, onRegenerate, on
 
   // ------------------------------------------------------ Assistent-Nachricht
   return (
-    <div className="group flex gap-3 py-3" data-role="assistant" data-message-id={m.id}>
+    <div className={`group flex gap-3 py-3 ${enter ? "msg-enter" : ""}`} data-role="assistant" data-message-id={m.id}>
       <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-sidebar text-soft">
         <IconBolt className="h-4 w-4" />
       </div>

@@ -73,6 +73,61 @@ body {
   color: var(--soft);
 }
 
+/* Nachrichten gleiten sanft ein, statt hart zu "ploppen" */
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.msg-enter {
+  animation: msg-in 0.22s ease-out both;
+}
+
+/* Denk-Indikator: gestaffelt pulsierende Punkte */
+@keyframes dot-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.thinking-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: var(--faint);
+  animation: dot-pulse 1.2s ease-in-out infinite;
+}
+
+.thinking-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.thinking-dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+/* Bewegungsempfindliche Nutzer: keine Ein-/Blend-Animationen */
+@media (prefers-reduced-motion: reduce) {
+  .msg-enter,
+  .thinking-dot,
+  .stream-cursor::after {
+    animation: none;
+  }
+}
+
 /* Markdown an das Theme koppeln (typography-Plugin-Variablen umschreiben,
    damit prose-invert nicht nötig ist) */
 .prose {

@@ -64,6 +64,10 @@ export default function App() {
   const [chats, setChats] = useState<Chat[]>([]);
   const [detail, setDetail] = useState<ChatDetail | null>(null);
   const [streaming, setStreaming] = useState<string | null>(null); // akkumulierter Stream-Text
+  // ID der Nachricht, deren Einstieg-Animation übersprungen wird: die
+  // Stream-Fortsetzung mounted direkt nach dem Platzhalter mit identischem
+  // Text — ein erneutes Einblenden würde flackern.
+  const skipEnterRef = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [prefill, setPrefill] = useState(() => localStorage.getItem("aiui.prefill") ?? "");
   const [showSystem, setShowSystem] = useState(false);
@@ -172,6 +176,7 @@ export default function App() {
     async (id: string) => {
       setError(null);
       setTempMessages(null);
+      skipEnterRef.current = null;
       setDetail(await api.chat(id));
       stickToBottom.current = true;
       setAtBottom(true);
@@ -199,6 +204,7 @@ export default function App() {
     setTempMessages([]);
     setError(null);
     setStreaming(null);
+    skipEnterRef.current = null;
     setDetail({
       chat: {
         id: "temp",
@@ -321,6 +327,7 @@ export default function App() {
               if (raf) cancelAnimationFrame(raf);
               setStreaming(null);
               const d = await api.chat(detail.chat.id);
+              skipEnterRef.current = d.messages[d.messages.length - 1]?.id ?? null;
               setDetail(d);
               loadChats();
             },
@@ -390,6 +397,7 @@ export default function App() {
             error: "",
             createdAt: Date.now(),
           };
+          skipEnterRef.current = assistant.id;
           setTempMessages((prev) => (prev ? [...prev, assistant] : [assistant]));
         },
         onError: (msg) => {
@@ -862,6 +870,7 @@ export default function App() {
               {msgList.map((m) => (
                 <MessageItem
                   key={m.id}
+                  enter={m.id !== skipEnterRef.current}
                   message={m}
                   variantCount={detail.variantCounts?.[m.id] ?? 1}
                   onEdit={editMessage}
@@ -872,7 +881,7 @@ export default function App() {
                 />
               ))}
               {streaming !== null && (
-                <div className="group flex gap-3 py-3" data-role="assistant" data-streaming>
+                <div className="group msg-enter flex gap-3 py-3" data-role="assistant" data-streaming>
                   <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-sidebar text-soft">
                     <IconBolt className="h-4 w-4" />
                   </div>
@@ -883,7 +892,11 @@ export default function App() {
                         {streaming}
                       </div>
                     ) : (
-                      <span className="text-sm text-faint">Denke …</span>
+                      <span className="flex items-center gap-1 py-1.5" role="status" aria-label="Assistent denkt nach">
+                        <span className="thinking-dot" />
+                        <span className="thinking-dot" />
+                        <span className="thinking-dot" />
+                      </span>
                     )}
                   </div>
                 </div>
