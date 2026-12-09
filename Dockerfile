@@ -17,11 +17,13 @@ COPY internal/ ./internal/
 COPY --from=web /app/dist ./internal/server/webdist/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /aiui ./cmd/aiui
 
-# ---- Final: minimal, non-root ----
+# ---- Final: minimal ----
+# Hinweis: Der Container läuft als root. Auf Unraid (Bind-Mount nach
+# /mnt/user/appdata, meist root-owns) kann ein Unprivileged-User die
+# SQLite-Datei sonst nicht anlegen (SQLITE_CANTOPEN, Fehler 14).
 FROM alpine:3.20
-RUN adduser -D -u 10001 aiui && mkdir -p /data && chown aiui /data
+RUN mkdir -p /data
 COPY --from=build /aiui /usr/local/bin/aiui
-USER aiui
 ENV AIUI_DATA_DIR=/data PORT=8080
 VOLUME /data
 EXPOSE 8080

@@ -71,6 +71,11 @@ AIUI_BASE_URL=http://host.docker.internal:11434/v1 docker compose up -d
 Images werden bei Push auf `main` automatisch nach GHCR gebaut:
 `ghcr.io/gottschalkfelix4-source/aiui:latest` (linux/amd64).
 
+**Hinweis Berechtigungen:** Der Container läuft als root. Auf Unraid (Bind-Mount nach
+`/mnt/user/appdata/…`, meist root-owns) kann ein Unprivileged-User die SQLite-Datei sonst
+nicht anlegen. Anzeichen: `store: schema: unable to open database file … (14)` beim
+Containerstart → dann das Image aktualisieren oder dem Verzeichnis Schreibrechte geben.
+
 ## Unraid
 
 **Einzeiler** (per SSH oder WebTerminal auf Unraid) — legt das Template in Unraids Template-Ordner:

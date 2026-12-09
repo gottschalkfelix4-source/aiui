@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path"
 	"time"
@@ -50,10 +51,20 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // SQLite: eine Verbindung vermeidet Lock-Konflikte
+
+	// PRAGMAs sind Best-Effort: WAL scheitert z. B. auf manchen FUSE-Mounts
+	// (Unraid /mnt/user); die DB funktioniert dann im Default-Modus weiter.
 	for _, stmt := range []string{
 		"PRAGMA journal_mode=WAL",
 		"PRAGMA busy_timeout=5000",
 		"PRAGMA foreign_keys=ON",
+	} {
+		if _, err := db.Exec(stmt); err != nil {
+			log.Printf("warn: %s: %v", stmt, err)
+		}
+	}
+
+	for _, stmt := range []string{
 		`CREATE TABLE IF NOT EXISTS chats (
 			id            TEXT PRIMARY KEY,
 			title         TEXT NOT NULL DEFAULT 'Neuer Chat',
@@ -78,7 +89,7 @@ func Open(dir string) (*Store, error) {
 		"CREATE INDEX IF NOT EXISTS idx_messages_parent ON messages(parent_id)",
 	} {
 		if _, err := db.Exec(stmt); err != nil {
-			return nil, fmt.Errorf("schema: %w", err)
+			return nil, fmt.Errorf("schema: %w (Schreibrechte auf %s prüfen?)", err, path.Join(dir, "aiui.db"))
 		}
 	}
 	return &Store{db: db}, nil
